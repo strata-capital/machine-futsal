@@ -19,7 +19,8 @@ def test_production_hub_missing_file(operation, error_type, monkeypatch):
     monkeypatch.setattr(huggingface_hub, "hf_hub_download", download)
     monkeypatch.setattr(storage, "Projection", lambda: None)
 
-    def production(op, now, daily, settle, scoreboard, hub, projection, path):
+    def production(op, now, daily, settle, scoreboard, hub, projection, path, parameter_cycle):
+        assert callable(parameter_cycle)
         assert op == operation
         if error_type is LocalEntryNotFoundError:
             with pytest.raises(LocalEntryNotFoundError):
