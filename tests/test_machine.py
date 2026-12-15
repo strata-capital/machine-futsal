@@ -133,3 +133,30 @@ def test_ledger(tmp_path):
         with pytest.raises(ValueError): read_events(p)
     p.write_text(original+"\n")
     assert verify_ledger(p)==1
+
+
+def test_scientific_abstention_is_immutable_and_not_a_publication(tmp_path,monkeypatch):
+    from machine import calibration
+    variant="futsal"
+    f=row(1,variant=variant)
+    old=row(2,"finished",variant,NOW-timedelta(days=1))
+    monkeypatch.setattr(runtime,"VARIANTS",(variant,))
+    monkeypatch.setattr(runtime,"MINIMUM",.999999)
+    monkeypatch.setattr(provider,"schedule",lambda *a: ([f],[]))
+    monkeypatch.setattr(provider,"recent",lambda *a: ([old],[]))
+    monkeypatch.setattr(provider,"result",lambda *a: {**f,"status":"finished","regulation":(3,0)})
+    path=tmp_path/"research"
+    first=runtime.daily(path,NOW)
+    assert first["published"]==0 and first["research_recorded"]==1
+    assert runtime.daily(path,NOW)["research_recorded"]==0
+    assert not opened_positions(read_events(path))
+    assert runtime.settle(path,NOW)["research_settled"]==0
+    later=NOW+timedelta(days=1)
+    result=runtime.settle(path,later)
+    assert result["settled"]==0 and result["research_settled"]==1
+    assert result["research_evidence"]["scored"]==1
+    assert runtime.settle(path,later)["research_settled"]==0
+    assert not settled_positions(read_events(path))
+    assert calibration.states(read_events(path),NOW)=={}
+    assert f["scope"] in calibration.states(read_events(path),later)
+    assert runtime.scoreboard(path)=={}

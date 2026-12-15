@@ -39,9 +39,18 @@ def fit(rows):
 
 def states(events,as_of):
     from .strata_ledger import opened_positions,settled_positions
+    events=list(events)
     opens=opened_positions(events)
+    research={e.payload["evidence_id"]:e.payload for e in events if e.event_type=="RESEARCH_FORECAST_RECORDED"}
+    results=settled_positions(events)
+    for e in events:
+        if e.event_type=="RESEARCH_FORECAST_SETTLED":
+            pid=e.payload["evidence_id"]
+            if pid not in opens and pid in research:
+                opens[pid]=research[pid]
+                results[pid]=e.payload
     groups={}
-    for pid,r in settled_positions(events).items():
+    for pid,r in results.items():
         p=opens.get(pid)
         if p is None or type(r.get("won")) is not bool:
             continue

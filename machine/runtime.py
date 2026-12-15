@@ -10,10 +10,21 @@ from .strata_ledger import (append_event,read_events,opened_positions,settled_po
 from .config import MACHINE,VARIANTS,MINIMUM
 from .calibration import states
 
+RESEARCH_FORECAST = "RESEARCH_FORECAST_RECORDED"
+RESEARCH_RESULT = "RESEARCH_FORECAST_SETTLED"
+
+def research_rows(events):
+    return {e.payload["evidence_id"]: e.payload for e in events if e.event_type==RESEARCH_FORECAST}
+
+def research_results(events):
+    return {e.payload["evidence_id"]: e.payload for e in events if e.event_type==RESEARCH_RESULT}
+
 def daily(path,now,fetch=provider.get_json):
     events=read_events(path)
     opened=opened_positions(events)
     calibration=states(events,now)
+    research=research_rows(events)
+    observed=0
     abstentions=[]
     errors=[]
     count=0
@@ -39,30 +50,43 @@ def daily(path,now,fetch=provider.get_json):
             except ValueError:
                 errors.append("MODEL_INPUT_INVALID:"+f["id"])
                 continue
-            if "reason" in p:
-                abstentions.append(p["reason"]+":"+f["id"])
-                continue
+            reason=p.get("reason")
+            if reason:
+                abstentions.append(reason+":"+f["id"])
+                if "raw_probability" not in p or pid in research:
+                    continue
             payload={**p,"position_id":pid,"event_id":f["id"],"provider_id":f["provider_id"],
                 "scope":f["scope"],"variant":variant,"competition":f["competition"],
                 "home_id":f["home_id"],"away_id":f["away_id"],"home_team":f["home"],
                 "away_team":f["away"],"event_at":f["start"].isoformat(),"generated_at":now.isoformat(),
                 "market_scope":"FULL_MATCH_POINTS" if variant=="volleyball" else "REGULATION",
-                "decision_evidence":{"decision":"PUBLISH","decision_probability":p["probability"],
+                "decision_evidence":{"decision":"ABSTAIN" if reason else "PUBLISH","decision_probability":p["probability"],
                    "raw_probability":p["raw_probability"],"final_probability":p["probability"],
                    "calibration":state,
                    "minimum_probability":MINIMUM,"odds_dependency":False}}
+            if reason:
+                payload.pop("position_id")
+                payload["evidence_id"]=pid
+                append_event(path,event_id=pid+":research",event_type=RESEARCH_FORECAST,payload=payload,occurred_at=now)
+                research[pid]=payload
+                observed+=1
+                continue
             append_event(path,event_id=open_event_id(pid),event_type=POSITION_OPENED,payload=payload,occurred_at=now)
             opened[pid]=payload
             count+=1
-    return {"published":count,"errors":errors,"abstentions":abstentions,"calibration":calibration}
+    return {"published":count,"errors":errors,"abstentions":abstentions,"research_recorded":observed,"calibration":calibration}
 
 def settle(path,now,fetch=provider.get_json):
     events=read_events(path)
     closed=settled_positions(events)
     errors=[]
     count=0
-    for pid,p in opened_positions(events).items():
-        if pid in closed or datetime.fromisoformat(p["event_at"])>=now:
+    research_closed=research_results(events)
+    observations=research_rows(events)
+    research_count=0
+    work=[(False,pid,p) for pid,p in opened_positions(events).items()]+[(True,pid,p) for pid,p in observations.items()]
+    for scientific,pid,p in work:
+        if pid in (research_closed if scientific else closed) or datetime.fromisoformat(p["event_at"])>=now:
             continue
         try:
             f=provider.result(p["variant"],p["provider_id"],now,fetch)
@@ -74,10 +98,21 @@ def settle(path,now,fetch=provider.get_json):
             continue
         if r is None:
             continue
-        append_event(path,event_id=settled_event_id(pid),event_type=POSITION_SETTLED,
-                     payload={**r,"position_id":pid,"settled_at":now.isoformat(),"result_source":"fpf" if p["provider_id"].startswith("fpf:") else "sofascore"},occurred_at=now)
-        count+=1
-    return {"settled":count,"errors":errors}
+        result={**r,"settled_at":now.isoformat(),"result_source":"fpf" if p["provider_id"].startswith("fpf:") else "sofascore"}
+        if scientific:
+            append_event(path,event_id=pid+":research-settled",event_type=RESEARCH_RESULT,
+                         payload={**result,"evidence_id":pid},occurred_at=now)
+            research_closed[pid]=result
+            research_count+=1
+        else:
+            append_event(path,event_id=settled_event_id(pid),event_type=POSITION_SETTLED,
+                         payload={**result,"position_id":pid},occurred_at=now)
+            count+=1
+    scored=[(p,research_closed[pid]) for pid,p in observations.items() if pid in research_closed
+            and type(research_closed[pid].get("won")) is bool]
+    return {"settled":count,"errors":errors,"research_settled":research_count,
+            "research_evidence":{"scored":len(scored),"wins":sum(int(r["won"]) for p,r in scored),
+                "brier":sum((p["probability"]-int(r["won"]))**2 for p,r in scored)/len(scored) if scored else None}}
 
 def scoreboard(path):
     events=read_events(path)

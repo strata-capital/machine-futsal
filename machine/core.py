@@ -124,11 +124,12 @@ def predict(f, history, as_of, minimum, offset=0.):
     selection,prob=(h,hp) if hp>=ap else (a,ap)
     raw=prob
     prob=adjust(raw,offset)
+    forecast={"selection":selection,"line":None,"probability":prob,
+              "raw_probability":raw,"draw":draw,"samples":[hn,an],"market":"MATCH_WINNER",
+              "model":"regulation-goals-v1"}
     if prob<minimum:
-        return {"reason":"BELOW_PROBABILITY_FLOOR","probability":prob,"draw":draw}
-    return {"selection":selection,"line":None,"probability":prob,
-            "raw_probability":raw,"draw":draw,"samples":[hn,an],"market":"MATCH_WINNER",
-            "model":"regulation-goals-v1"}
+        forecast["reason"]="BELOW_PROBABILITY_FLOOR"
+    return forecast
 
 def outcome(f, prediction):
     if f["status"]=="canceled":
