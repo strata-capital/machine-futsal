@@ -58,13 +58,21 @@ class Projection:
                    "commit_sha":commit,"workflow_id":workflow,"job_number":job,"payload":report}],"run_key")
 
 class HubLedger:
-    def __init__(self,api,download,missing):
+    def __init__(self,api,download,missing,missing_repo=None):
         self.api=api
         self.download=download
         self.missing=missing
+        self.missing_repo=missing_repo
         self.repo=os.environ.get("HF_DATASET_REPO","strata-capital/"+MACHINE)
     def load(self,path):
-        info=self.api.repo_info(self.repo,repo_type="dataset")
+        try:
+            info=self.api.repo_info(self.repo,repo_type="dataset")
+        except Exception as exc:
+            # Provision only the exact machine-owned dataset, using the existing runtime token.
+            if self.missing_repo is None or not isinstance(exc,self.missing_repo) or self.repo!="strata-capital/"+MACHINE:
+                raise
+            self.api.create_repo(repo_id=self.repo,repo_type="dataset",private=True,exist_ok=True)
+            info=self.api.repo_info(self.repo,repo_type="dataset")
         if not info.private or not info.sha:
             raise RuntimeError("PRIVATE_DATASET_REQUIRED")
         self.parent=info.sha
@@ -97,11 +105,11 @@ def production(operation,now,daily,settle,scoreboard,hub,projection,path):
 def run_production(operation,now,daily,settle,scoreboard):
     from tempfile import TemporaryDirectory
     from huggingface_hub import HfApi,hf_hub_download
-    from huggingface_hub.errors import RemoteEntryNotFoundError
+    from huggingface_hub.errors import RemoteEntryNotFoundError,RepositoryNotFoundError
     token=os.environ["HF_TOKEN"]
     api=HfApi(token=token)
     def download(*args,**kwargs):
         return hf_hub_download(*args,token=token,**kwargs)
     with TemporaryDirectory() as folder:
         return production(operation,now,daily,settle,scoreboard,
-                          HubLedger(api,download,RemoteEntryNotFoundError),Projection(),Path(folder)/"ledger")
+                          HubLedger(api,download,RemoteEntryNotFoundError,RepositoryNotFoundError),Projection(),Path(folder)/"ledger")

@@ -109,3 +109,23 @@ def test_production(tmp_path,monkeypatch):
     assert runtime.main()==0
     monkeypatch.setattr("sys.argv",["machine","daily"])
     with pytest.raises(SystemExit): runtime.main()
+
+
+def test_private_dataset_bootstrap(tmp_path,monkeypatch):
+    class MissingRepo(Exception): pass
+    class MissingEntry(Exception): pass
+    class Api:
+        created=False
+        def repo_info(self,*a,**kw):
+            if not self.created: raise MissingRepo()
+            return SimpleNamespace(private=True,sha="init")
+        def create_repo(self,**kw):
+            assert kw=={"repo_id":"strata-capital/"+storage.MACHINE,"repo_type":"dataset","private":True,"exist_ok":True}
+            self.created=True
+    def missing(*a,**kw): raise MissingEntry()
+    monkeypatch.delenv("HF_DATASET_REPO",raising=False)
+    api=Api();p=tmp_path/"ledger"
+    storage.HubLedger(api,missing,MissingEntry,MissingRepo).load(p)
+    assert api.created and p.read_bytes()==b""
+    monkeypatch.setenv("HF_DATASET_REPO","other-owner/other-dataset")
+    with pytest.raises(MissingRepo): storage.HubLedger(Api(),missing,MissingEntry,MissingRepo).load(p)
