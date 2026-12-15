@@ -29,7 +29,7 @@ def check(name,url,data=None,xml=False,html=False):
                 rows=value.get("games",value.get("data",[])) if isinstance(value,dict) else value
                 if isinstance(rows,list): 
                     print(name,"rows",len(rows))
-                    if rows: print(name,"sample",json.dumps(rows[0],ensure_ascii=False)[:2200])
+                    if rows: print(name,"first_record_keys",list(rows[0])[:30])
     except HTTPError as e: print(name,"HTTP_ERROR",e.code)
     except (OSError,ValueError,TypeError,ET.ParseError) as e: print(name,"ERROR",type(e).__name__)
 if MACHINE=="machine-futsal":
@@ -45,3 +45,24 @@ else:
     request=ET.Element("Request",Type="GetVolleyMatchList",Fields="No NoTournament NoTeamA NoTeamB TeamAName TeamBName DateTimeUtc Format Status StatusText ResultType MatchPointsA MatchPointsB NbSets PointsTeamASet1 PointsTeamBSet1")
     ET.SubElement(request,"Filter",FirstDate=str(now.date()-timedelta(days=7)),LastDate=str(now.date()+timedelta(days=2)))
     check("FIVB","https://www.fivb.org/Vis2009/XmlRequest.asmx?"+urlencode({"Request":ET.tostring(request,encoding="unicode")}),xml=True)
+
+# Structural inspection of public official pages, without retaining whole documents.
+import re
+def html_sample(url,needle=None):
+    try:
+        with urlopen(Request(url,headers={"User-Agent":"StrataSports/1.0","Accept":"text/html"}),timeout=15) as response:
+            value=response.read(3000000).decode("utf-8",errors="replace")
+        if needle:
+            index=value.lower().find(needle.lower())
+            print("HTML_SHAPE",url,needle,"offset",index)
+            if index>=0: print(re.sub(r"\s+"," ",value[max(0,index-1200):index+4500]))
+        else:
+            print("HTML_LINKS",url,re.findall(r'href=["\']([^"\']*(?:Competition|Competicao|Classificacao|Match|jogo)[^"\']*)["\']',value,re.I)[:60])
+            print("HTML_SCRIPTS",re.findall(r'src=["\']([^"\']+\.js[^"\']*)["\']',value,re.I)[-20:])
+    except HTTPError as exc: print("HTML_HTTP",exc.code)
+    except OSError as exc: print("HTML_ERROR",type(exc).__name__)
+
+html_sample("https://centroderesultados-as-prd.azurewebsites.net/Competition")
+html_sample("https://centroderesultados-as-prd.azurewebsites.net/Competition","Futsal")
+html_sample("https://centroderesultados-as-prd.azurewebsites.net/Match/GetMatchInformation?matchId=2559686","FUTSAL")
+check("SE24-futsal-tournaments","https://sportsevents24.com/api/v1/tournaments?"+urlencode({"country":"PT","sport_id":27,"limit":20}))
