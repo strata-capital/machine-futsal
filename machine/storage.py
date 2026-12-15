@@ -78,7 +78,11 @@ class HubLedger:
         self.parent=info.sha
         try:
             path.write_bytes(Path(self.download(self.repo,LEDGER,repo_type="dataset",revision=self.parent)).read_bytes())
-        except self.missing:
+        except self.missing as exc:
+            # In Hub 0.x, local/cache/network failures subclass EntryNotFoundError.
+            from huggingface_hub.errors import LocalEntryNotFoundError
+            if isinstance(exc, LocalEntryNotFoundError):
+                raise
             path.write_bytes(b"")
         self.original=path.read_bytes()
         read_events(path)
@@ -105,11 +109,11 @@ def production(operation,now,daily,settle,scoreboard,hub,projection,path):
 def run_production(operation,now,daily,settle,scoreboard):
     from tempfile import TemporaryDirectory
     from huggingface_hub import HfApi,hf_hub_download
-    from huggingface_hub.errors import RemoteEntryNotFoundError,RepositoryNotFoundError
+    from huggingface_hub.errors import EntryNotFoundError,RepositoryNotFoundError
     token=os.environ["HF_TOKEN"]
     api=HfApi(token=token)
     def download(*args,**kwargs):
         return hf_hub_download(*args,token=token,**kwargs)
     with TemporaryDirectory() as folder:
         return production(operation,now,daily,settle,scoreboard,
-                          HubLedger(api,download,RemoteEntryNotFoundError,RepositoryNotFoundError),Projection(),Path(folder)/"ledger")
+                          HubLedger(api,download,EntryNotFoundError,RepositoryNotFoundError),Projection(),Path(folder)/"ledger")
