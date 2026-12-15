@@ -66,3 +66,24 @@ html_sample("https://centroderesultados-as-prd.azurewebsites.net/Competition")
 html_sample("https://centroderesultados-as-prd.azurewebsites.net/Competition","Futsal")
 html_sample("https://centroderesultados-as-prd.azurewebsites.net/Match/GetMatchInformation?matchId=2559686","FUTSAL")
 check("SE24-futsal-tournaments","https://sportsevents24.com/api/v1/tournaments?"+urlencode({"country":"PT","sport_id":27,"limit":20}))
+
+# Inspect the actual senior futsal competition schedule, not merely the landing page.
+url="https://centroderesultados-as-prd.azurewebsites.net/Competition/Details?competitionId=29817&seasonId=106"
+html_sample(url)
+html_sample(url,"GetMatchInformation")
+html_sample(url,"jornada")
+# Read-only catalogue discovery for Investments; do not infer IDs from a different provider.
+params={"culture":"es-ES","timezoneOffset":"300","integration":"doradobet","deviceType":"1","numFormat":"en-GB","countryCode":"PE"}
+for endpoint in ("GetSports","GetUpcoming"):
+    try:
+        req=Request("https://sb2frontend-altenar2.biahosted.com/api/widget/"+endpoint+"?"+urlencode(params),
+                    headers={"Accept":"application/json","User-Agent":"Mozilla/5.0","Origin":"https://doradobet.com","Referer":"https://doradobet.com/deportes-en-vivo"})
+        with urlopen(req,timeout=12) as response:
+            data=json.load(response)
+        print("ALTENAR_CATALOGUE",endpoint,"keys",list(data)[:20] if isinstance(data,dict) else "array")
+        sports=data.get("sports",[]) if isinstance(data,dict) else data
+        print("ALTENAR_SPORTS",[{k:x.get(k) for k in ("id","name","sportId")} for x in sports if isinstance(x,dict)][:100])
+    except HTTPError as exc:
+        print("ALTENAR_CATALOGUE_HTTP",endpoint,exc.code)
+    except (OSError,ValueError,TypeError) as exc:
+        print("ALTENAR_CATALOGUE_UNAVAILABLE",endpoint,type(exc).__name__)
