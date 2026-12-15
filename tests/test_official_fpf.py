@@ -24,6 +24,7 @@ def test_parser():
 def test_routes(monkeypatch):
     monkeypatch.setattr(fpf,"COMPETITIONS",{"29817":"Liga Placard"})
     def request(path):
+        if path=="/Competition": return '<a href="/Competition/Details?competitionId=29817&amp;seasonId=106">LIGA PLACARD</a>'
         return nav() if "Details" in path else row(score="4 - 2",when="12 dez") if path.endswith("=1") else row()
     rows,errors=fpf.schedule(NOW.date(),NOW,request)
     assert len(rows)==2 and not errors
@@ -48,3 +49,22 @@ def test_routes(monkeypatch):
     monkeypatch.setattr(fpf,"urlopen",lambda *a,**k:Resp())
     fpf.fetch.cache_clear()
     assert fpf.fetch("/Competition/Details?competitionId=29817&seasonId=106")==nav()
+
+
+def test_autonomous_rollover_and_historical_settlement(monkeypatch):
+    monkeypatch.setattr(fpf,"COMPETITIONS",{"29817":"Liga Placard"})
+    future=datetime(2027,12,15,12,tzinfo=UTC)
+    index='<select><option value="107">2027-2028</option></select><a href="/Competition/Details?competitionId=39999&amp;seasonId=107">LIGA PLACARD</a>'
+    def request(path):
+        if path=="/Competition": return index
+        if "Details" in path: return nav()
+        return row()
+    rows,errors=fpf.schedule(future.date(),future,request)
+    assert rows and not errors
+    assert rows[0]["start"].year==2027
+    assert rows[0]["provider_id"].startswith("fpf:107:39999:")
+    assert rows[0]["provider_id"].endswith(":2027")
+    assert fpf.result(rows[0]["provider_id"],future,request)["id"]==rows[0]["id"]
+    historical,_=fpf.parse_round(row(),"29817","2",NOW)
+    assert fpf.result(historical[0]["provider_id"],future,request)["id"]==historical[0]["id"]
+    assert fpf.schedule(future.date(),future,lambda _:index.replace("2027-2028","2026-2027"))[1]

@@ -15,4 +15,4 @@ Não há certificação de produção. Validar disponibilidade e termos da fonte
 A ligação CircleCI, datasets HF, agendamentos, catálogo, SCBM, Investments e portal ainda não certificados.
 Previsões calculadas mas rejeitadas pelo limiar são arquivadas no ledger como evidência científica, resolvidas no settlement e utilizadas na calibração temporal sem gerar publicações ou posições. Abstenções sem previsão calculável não recebem probabilidades fictícias. Evolução avançada ainda pendente. Não ativar o circuito comercial até verificar a integridade da integração.
 
-Fonte oficial FPF integrada para cinco competições nacionais seniores de futsal de 2026/27; IDs de equipa por competição e nomes exatos, jornadas e resultados. Identificadores da época precisam de atualização a cada época. Não se presume cobertura mundial.
+Fonte oficial FPF integrada para cinco competições nacionais seniores de futsal de 2026/27; IDs de equipa por competição e nomes exatos, jornadas e resultados. Os identificadores são descobertos no índice oficial por nome e época; a identidade histórica preserva a época original para liquidação após a transição. Não se presume cobertura mundial.
