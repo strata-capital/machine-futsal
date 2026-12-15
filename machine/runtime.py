@@ -75,7 +75,7 @@ def settle(path,now,fetch=provider.get_json):
         if r is None:
             continue
         append_event(path,event_id=settled_event_id(pid),event_type=POSITION_SETTLED,
-                     payload={**r,"position_id":pid,"settled_at":now.isoformat(),"result_source":"sofascore"},occurred_at=now)
+                     payload={**r,"position_id":pid,"settled_at":now.isoformat(),"result_source":"fpf" if p["provider_id"].startswith("fpf:") else "sofascore"},occurred_at=now)
         count+=1
     return {"settled":count,"errors":errors}
 

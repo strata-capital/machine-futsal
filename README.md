@@ -14,3 +14,5 @@ Runtime: `python -m machine daily --production` / `settlement`, contexto strata-
 Não há certificação de produção. Validar disponibilidade e termos da fonte, cobertura, regras de competição e correspondência de mercado. 
 A ligação CircleCI, datasets HF, agendamentos, catálogo, SCBM, Investments e portal ainda não certificados.
 Aprendizagem das não publicadas e evolução avançada ainda pendentes. Não ativar o circuito comercial até verificar a integridade da integração.
+
+Fonte oficial FPF integrada para cinco competições nacionais seniores de futsal de 2026/27; IDs de equipa por competição e nomes exatos, jornadas e resultados. Identificadores da época precisam de atualização a cada época. Não se presume cobertura mundial.

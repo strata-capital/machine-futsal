@@ -47,6 +47,9 @@ def parse(raw,variant,observed):
             "sets":sets,"best_of":5,"target":25,"deciding":15}
 
 def schedule(variant,day,observed,fetch=get_json):
+    if fetch is get_json and variant=="futsal":
+        from . import official_fpf
+        return official_fpf.schedule(day,observed)
     rows={}
     errors=[]
     # UTC adjacent dates prevent Lisbon DST omissions.
@@ -64,6 +67,9 @@ def schedule(variant,day,observed,fetch=get_json):
     return list(rows.values()),errors
 
 def recent(f,observed,fetch=get_json):
+    if fetch is get_json and f["provider_id"].startswith("fpf:"):
+        from . import official_fpf
+        return official_fpf.recent(f,observed)
     rows={}
     errors=[]
     for team in (f["home_id"],f["away_id"]):
@@ -82,4 +88,7 @@ def recent(f,observed,fetch=get_json):
     return list(rows.values()),errors
 
 def result(variant,provider_id,observed,fetch=get_json):
+    if fetch is get_json and provider_id.startswith("fpf:"):
+        from . import official_fpf
+        return official_fpf.result(provider_id,observed)
     return parse(fetch(f"/event/{provider_id}")["event"],variant,observed)
