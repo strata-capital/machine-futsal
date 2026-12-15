@@ -1,20 +1,16 @@
 # Machine futsal
+Strata Sports — vencedor no tempo regulamentar (empate = derrota da seleção).
+Modelo inicial, parâmetros provisórios. Sem odds nem carteiras financeiras.
 
-Modelo analítico inicial de Strata Sports: vencedor no tempo regulamentar (empate = derrota da seleção). Parâmetros iniciais não validados. Fonte pública SofaScore, disponibilidade e autorização de utilização em produção por verificar. Sem odds nem carteiras financeiras.
+- Daily causal, liquidação e ledger imutável canónico da Tennis.
+- Calibração por competição: holdout temporal, Brier e log loss; identidade sem evidência.
+- Persistência privada HF com parent_commit; projeção Supabase e diagnósticos; jobs CircleCI daily/settlement.
+- CI com cobertura mínima de 90%; probe externo read-only, sem persistir previsões.
 
-## Executar localmente
+Local: `python -m machine daily --ledger private/ledger.jsonl` / `settlement`.
+Runtime: `python -m machine daily --production` / `settlement`, contexto strata-runtime.
 
-`python -m machine daily --ledger private/ledger.jsonl`
-
-`python -m machine settlement --ledger private/ledger.jsonl`
-
-O ledger é imutável; guardar o ficheiro entre execuções. Testes: `python -m pytest --cov=machine --cov-fail-under=90`.
-
-## Limitações por resolver antes de ativação comercial
-
-- Validar fonte real e termos de utilização; cobertura das competições e formatos. 
-- Integração HF/Supabase, catálogo, SCBM, Investments, portal e CircleCI ainda não certificada.
-- Calibração e evolução científica ainda por implementar; scoreboard Brier e acerto disponíveis.
-- Sem ativação de agendamentos ou operações financeiras nesta revisão.
-
-Ledger canónico reaproveitado de Machine Tennis (953af775a40b551e94949c5832ba20ff18efcdbf).
+## Estado de certificação
+Não há certificação de produção. Validar disponibilidade e termos da fonte, cobertura, regras de competição e correspondência de mercado. 
+A ligação CircleCI, datasets HF, agendamentos, catálogo, SCBM, Investments e portal ainda não certificados.
+Aprendizagem das não publicadas e evolução avançada ainda pendentes. Não ativar o circuito comercial até verificar a integridade da integração.

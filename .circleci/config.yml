@@ -1,0 +1,44 @@
+version: 2.1
+parameters:
+  operation:
+    type: enum
+    enum: ["none", "daily", "settlement"]
+    default: "none"
+jobs:
+  runtime:
+    parameters:
+      operation:
+        type: string
+    docker:
+      - image: cimg/python:3.11.9
+    resource_class: small
+    environment:
+      TZ: Europe/Lisbon
+      HF_DATASET_REPO: strata-capital/machine-futsal
+    steps:
+      - checkout
+      - run: python -m pip install -r requirements.txt
+      - run: python -m machine << parameters.operation >> --production
+workflows:
+  daily:
+    when:
+      equal: ["daily", << pipeline.parameters.operation >>]
+    jobs:
+      - runtime:
+          name: daily
+          operation: daily
+          context: strata-runtime
+          filters:
+            branches:
+              only: main
+  settlement:
+    when:
+      equal: ["settlement", << pipeline.parameters.operation >>]
+    jobs:
+      - runtime:
+          name: settlement
+          operation: settlement
+          context: strata-runtime
+          filters:
+            branches:
+              only: main

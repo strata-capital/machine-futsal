@@ -8,9 +8,13 @@ from .core import predict,outcome
 from .strata_ledger import (append_event,read_events,opened_positions,settled_positions,
                             open_event_id,settled_event_id,POSITION_OPENED,POSITION_SETTLED)
 from .config import MACHINE,VARIANTS,MINIMUM
+from .calibration import states
 
 def daily(path,now,fetch=provider.get_json):
-    opened=opened_positions(read_events(path))
+    events=read_events(path)
+    opened=opened_positions(events)
+    calibration=states(events,now)
+    abstentions=[]
     errors=[]
     count=0
     day=now.astimezone(ZoneInfo("Europe/Lisbon")).date()
@@ -30,12 +34,13 @@ def daily(path,now,fetch=provider.get_json):
             errors.extend(err)
             try:
                 # The public archive is observed now. Only completed earlier events enter the model.
-                p=predict(f,history,now,MINIMUM)
+                state=calibration.get(f["scope"],{"offset":0.,"status":"IDENTITY"})
+                p=predict(f,history,now,MINIMUM,state["offset"])
             except ValueError:
                 errors.append("MODEL_INPUT_INVALID:"+f["id"])
                 continue
             if "reason" in p:
-                errors.append(p["reason"]+":"+f["id"])
+                abstentions.append(p["reason"]+":"+f["id"])
                 continue
             payload={**p,"position_id":pid,"event_id":f["id"],"provider_id":f["provider_id"],
                 "scope":f["scope"],"variant":variant,"competition":f["competition"],
@@ -43,12 +48,13 @@ def daily(path,now,fetch=provider.get_json):
                 "away_team":f["away"],"event_at":f["start"].isoformat(),"generated_at":now.isoformat(),
                 "market_scope":"FULL_MATCH_POINTS" if variant=="volleyball" else "REGULATION",
                 "decision_evidence":{"decision":"PUBLISH","decision_probability":p["probability"],
-                   "raw_probability":p["probability"],"final_probability":p["probability"],
+                   "raw_probability":p["raw_probability"],"final_probability":p["probability"],
+                   "calibration":state,
                    "minimum_probability":MINIMUM,"odds_dependency":False}}
             append_event(path,event_id=open_event_id(pid),event_type=POSITION_OPENED,payload=payload,occurred_at=now)
             opened[pid]=payload
             count+=1
-    return {"published":count,"errors":errors}
+    return {"published":count,"errors":errors,"abstentions":abstentions,"calibration":calibration}
 
 def settle(path,now,fetch=provider.get_json):
     events=read_events(path)
@@ -92,9 +98,15 @@ def main():
     import argparse
     parser=argparse.ArgumentParser()
     parser.add_argument("operation",choices=["daily","settlement"])
-    parser.add_argument("--ledger",type=Path,required=True)
+    parser.add_argument("--ledger",type=Path)
+    parser.add_argument("--production",action="store_true")
     args=parser.parse_args()
     now=datetime.now(UTC)
+    if args.production:
+        from .storage import run_production
+        return run_production(args.operation,now,daily,settle,scoreboard)
+    if args.ledger is None:
+        parser.error("--ledger required without --production")
     report=(daily if args.operation=="daily" else settle)(args.ledger,now)
     print(json.dumps({**report,"scoreboard":scoreboard(args.ledger)},ensure_ascii=False))
     return 4 if report["errors"] else 0

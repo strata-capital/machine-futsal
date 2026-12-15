@@ -90,7 +90,8 @@ def team_rates(team, rows, prior):
     n=len(games)
     return (sum(scored)+4*prior)/(n+4),(sum(conceded)+4*prior)/(n+4),n
 
-def predict(f, history, as_of, minimum):
+def predict(f, history, as_of, minimum, offset=0.):
+    from .calibration import adjust
     if f["start"]<=as_of or f["status"]!="notstarted":
         return {"reason":"FIXTURE_NOT_PREMATCH"}
     rows=history_for(f,history,as_of)
@@ -107,9 +108,10 @@ def predict(f, history, as_of, minimum):
             return (won+25)/(total+50)
         p=round(max(.05,min(.95,(points(h)+1-points(a))/2)),4)
         dist=total_distribution(p,f["best_of"],f["target"],f["deciding"])
-        line,prob=over_line(dist,minimum)
+        line,raw=over_line(dist,adjust(minimum,-offset))
+        prob=adjust(raw,offset)
         return {"selection":"OVER","line":line,"probability":prob,
-                "expected":sum(x*w for x,w in dist),"rally_probability":p,
+                "raw_probability":raw,"expected":sum(x*w for x,w in dist),"rally_probability":p,
                 "market":"GAME_TOTAL_OVER","model":"set-distribution-v1"}
     usable=[r for r in rows if r["regulation"] is not None]
     if not team_games(h,usable) or not team_games(a,usable):
@@ -120,10 +122,12 @@ def predict(f, history, as_of, minimum):
     hp,draw,ap=goal_probabilities(min(30,max(.01,(ha+ad)/2)),
                                  min(30,max(.01,(aa+hd)/2)))
     selection,prob=(h,hp) if hp>=ap else (a,ap)
+    raw=prob
+    prob=adjust(raw,offset)
     if prob<minimum:
         return {"reason":"BELOW_PROBABILITY_FLOOR","probability":prob,"draw":draw}
     return {"selection":selection,"line":None,"probability":prob,
-            "draw":draw,"samples":[hn,an],"market":"MATCH_WINNER",
+            "raw_probability":raw,"draw":draw,"samples":[hn,an],"market":"MATCH_WINNER",
             "model":"regulation-goals-v1"}
 
 def outcome(f, prediction):

@@ -101,7 +101,7 @@ def test_runtime(tmp_path,monkeypatch):
     assert runtime.settle(path,now,fetch)["settled"]==0
     assert sum(x["n"] for x in runtime.scoreboard(path).values())==1
     assert runtime.daily(tmp_path/"bad",NOW,lambda _: {})["errors"]
-    assert runtime.daily(tmp_path/"none",NOW,lambda p: {"events":[f]} if "/scheduled-events/" in p else {"events":[]})["errors"]
+    assert runtime.daily(tmp_path/"none",NOW,lambda p: {"events":[f]} if "/scheduled-events/" in p else {"events":[]})["abstentions"]
     def bad(*a): raise ValueError("invalid")
     monkeypatch.setattr(runtime,"predict",bad)
     assert runtime.daily(tmp_path/"model",NOW,fetch)["errors"]
