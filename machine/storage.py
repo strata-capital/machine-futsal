@@ -42,6 +42,13 @@ class Projection:
             with urlopen(request,timeout=10) as response:
                 if not 200<=response.status<300:
                     raise RuntimeError("PROJECTION_HTTP_FAILURE")
+    def parameter_api(self,route,data=None):
+        headers={"apikey":self.key,"Content-Type":"application/json"}
+        if self.key.startswith("eyJ"):
+            headers["Authorization"]="Bearer "+self.key
+        request=Request(f"{self.base}/rest/v1/{route}",headers=headers,data=None if data is None else json.dumps(data,allow_nan=False).encode(),method="GET" if data is None else "POST")
+        with urlopen(request,timeout=10) as response:
+            return json.loads(response.read())
     def sync(self,events):
         opened=opened_positions(events)
         settled=settled_positions(events)
@@ -92,10 +99,15 @@ class HubLedger:
             self.api.upload_file(path_or_fileobj=str(path),path_in_repo=LEDGER,repo_id=self.repo,
                                  repo_type="dataset",parent_commit=self.parent,commit_message="Append observed machine events")
 
-def production(operation,now,daily,settle,scoreboard,hub,projection,path):
+def production(operation,now,daily,settle,scoreboard,hub,projection,path,parameter_cycle=None):
     try:
         hub.load(path)
-        report=(daily if operation=="daily" else settle)(path,now)
+        if parameter_cycle is not None:
+            strength,evidence=parameter_cycle(projection,read_events(path),now)
+            projection.diagnostic("parameter_test","SUCCESS",0,evidence)
+            report=daily(path,now,parameters=strength) if operation=="daily" else settle(path,now)
+        else:
+            report=(daily if operation=="daily" else settle)(path,now)
         hub.save(path)
         projection.sync(read_events(path))
         report["scoreboard"]=scoreboard(path)
@@ -108,6 +120,7 @@ def production(operation,now,daily,settle,scoreboard,hub,projection,path):
 
 def run_production(operation,now,daily,settle,scoreboard):
     from tempfile import TemporaryDirectory
+    from .evolution import parameter_cycle
     from huggingface_hub import HfApi,hf_hub_download
     from huggingface_hub.errors import EntryNotFoundError,RepositoryNotFoundError
     token=os.environ["HF_TOKEN"]
@@ -116,4 +129,4 @@ def run_production(operation,now,daily,settle,scoreboard):
         return hf_hub_download(*args,token=token,**kwargs)
     with TemporaryDirectory() as folder:
         return production(operation,now,daily,settle,scoreboard,
-                          HubLedger(api,download,EntryNotFoundError,RepositoryNotFoundError),Projection(),Path(folder)/"ledger")
+                          HubLedger(api,download,EntryNotFoundError,RepositoryNotFoundError),Projection(),Path(folder)/"ledger",parameter_cycle)

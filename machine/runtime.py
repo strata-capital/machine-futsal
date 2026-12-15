@@ -9,6 +9,7 @@ from .strata_ledger import (append_event,read_events,opened_positions,settled_po
                             open_event_id,settled_event_id,POSITION_OPENED,POSITION_SETTLED)
 from .config import MACHINE,VARIANTS,MINIMUM
 from .calibration import states
+from . import evolution
 
 RESEARCH_FORECAST = "RESEARCH_FORECAST_RECORDED"
 RESEARCH_RESULT = "RESEARCH_FORECAST_SETTLED"
@@ -19,10 +20,12 @@ def research_rows(events):
 def research_results(events):
     return {e.payload["evidence_id"]: e.payload for e in events if e.event_type==RESEARCH_RESULT}
 
-def daily(path,now,fetch=provider.get_json):
+def daily(path,now,fetch=provider.get_json,parameters=None):
     events=read_events(path)
     opened=opened_positions(events)
     calibration=states(events,now)
+    strength=evolution.DEFAULT if parameters is None else parameters
+    models=evolution.champions(path,events,now,strength)
     research=research_rows(events)
     observed=0
     abstentions=[]
@@ -47,6 +50,9 @@ def daily(path,now,fetch=provider.get_json):
                 # The public archive is observed now. Only completed earlier events enter the model.
                 state=calibration.get(f["scope"],{"offset":0.,"status":"IDENTITY"})
                 p=predict(f,history,now,MINIMUM,state["offset"])
+                if "raw_probability" in p:
+                    p,scientific=evolution.capture(f,history,now,p,state["offset"],models.get(f["scope"],12),strength,MINIMUM)
+                    p["scientific"]=scientific
             except ValueError:
                 errors.append("MODEL_INPUT_INVALID:"+f["id"])
                 continue
@@ -74,7 +80,7 @@ def daily(path,now,fetch=provider.get_json):
             append_event(path,event_id=open_event_id(pid),event_type=POSITION_OPENED,payload=payload,occurred_at=now)
             opened[pid]=payload
             count+=1
-    return {"published":count,"errors":errors,"abstentions":abstentions,"research_recorded":observed,"calibration":calibration}
+    return {"published":count,"errors":errors,"abstentions":abstentions,"research_recorded":observed,"calibration":calibration,"scientific_models":models,"prior_strength":strength}
 
 def settle(path,now,fetch=provider.get_json):
     events=read_events(path)

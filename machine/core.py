@@ -74,12 +74,12 @@ def history_for(fixture, history, as_of):
             and r["start"]<as_of and r["observed"]<=as_of
             and r["status"]=="finished"]
 
-def team_games(team, rows):
+def team_games(team, rows, window=12):
     return sorted((r for r in rows if team in (r["home_id"],r["away_id"])),
-                  key=lambda r:r["start"])[-12:]
+                  key=lambda r:r["start"])[-window:]
 
-def team_rates(team, rows, prior):
-    games=team_games(team,rows)
+def team_rates(team, rows, prior, window=12, prior_strength=4.):
+    games=team_games(team,rows,window)
     scored,conceded=[],[]
     for r in games:
         h,a=r["regulation"]
@@ -88,9 +88,9 @@ def team_rates(team, rows, prior):
         scored.append(h)
         conceded.append(a)
     n=len(games)
-    return (sum(scored)+4*prior)/(n+4),(sum(conceded)+4*prior)/(n+4),n
+    return (sum(scored)+prior_strength*prior)/(n+prior_strength),(sum(conceded)+prior_strength*prior)/(n+prior_strength),n
 
-def predict(f, history, as_of, minimum, offset=0.):
+def predict(f, history, as_of, minimum, offset=0., *, window=12, prior_strength=None, target_selection=None, target_line=None):
     from .calibration import adjust
     if f["start"]<=as_of or f["status"]!="notstarted":
         return {"reason":"FIXTURE_NOT_PREMATCH"}
@@ -101,14 +101,15 @@ def predict(f, history, as_of, minimum, offset=0.):
     if f["variant"]=="volleyball":
         def points(team):
             won=total=0
-            for r in team_games(team,rows):
+            for r in team_games(team,rows,window):
                 for x,y in r["sets"]:
                     won+=x if team==r["home_id"] else y
                     total+=x+y
-            return (won+25)/(total+50)
+            strength=50. if prior_strength is None else prior_strength
+            return (won+strength/2)/(total+strength)
         p=round(max(.05,min(.95,(points(h)+1-points(a))/2)),4)
         dist=total_distribution(p,f["best_of"],f["target"],f["deciding"])
-        line,raw=over_line(dist,adjust(minimum,-offset))
+        line,raw=over_line(dist,adjust(minimum,-offset)) if target_line is None else (target_line,sum(w for x,w in dist if x>target_line))
         prob=adjust(raw,offset)
         return {"selection":"OVER","line":line,"probability":prob,
                 "raw_probability":raw,"expected":sum(x*w for x,w in dist),"rally_probability":p,
@@ -117,11 +118,14 @@ def predict(f, history, as_of, minimum, offset=0.):
     if not team_games(h,usable) or not team_games(a,usable):
         return {"reason":"NO_REGULATION_HISTORY"}
     prior=max(.15,mean((r["regulation"][0]+r["regulation"][1])/2 for r in usable))
-    ha,hd,hn=team_rates(h,usable,prior)
-    aa,ad,an=team_rates(a,usable,prior)
+    strength=4. if prior_strength is None else prior_strength
+    ha,hd,hn=team_rates(h,usable,prior,window,strength)
+    aa,ad,an=team_rates(a,usable,prior,window,strength)
     hp,draw,ap=goal_probabilities(min(30,max(.01,(ha+ad)/2)),
                                  min(30,max(.01,(aa+hd)/2)))
     selection,prob=(h,hp) if hp>=ap else (a,ap)
+    if target_selection is not None:
+        selection,prob=(h,hp) if target_selection==h else (a,ap)
     raw=prob
     prob=adjust(raw,offset)
     forecast={"selection":selection,"line":None,"probability":prob,
