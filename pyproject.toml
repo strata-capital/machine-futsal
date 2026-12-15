@@ -1,0 +1,10 @@
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+branch = false
+source = ["machine"]
+
+[tool.coverage.report]
+fail_under = 90
