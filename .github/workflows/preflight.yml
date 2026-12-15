@@ -19,3 +19,6 @@ jobs:
       - run: python -m pytest -q --cov=machine --cov-report=term-missing --cov-fail-under=90
       - name: Record read-only external source evidence
         run: PYTHONPATH=. python scripts/source_probe.py
+
+      - name: Verify alternative supplier response contracts
+        run: PYTHONPATH=. python scripts/supplier_evidence.py
