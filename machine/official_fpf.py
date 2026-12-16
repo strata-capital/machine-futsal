@@ -153,7 +153,7 @@ class Page(HTMLParser):
                     self.game=None
                 break
 
-@lru_cache(maxsize=128)
+@lru_cache(maxsize=512)
 def fetch(path):
     if path!="/Competition" and not re.fullmatch(r"/Competition/(?:Details\?competitionId=\d+&seasonId=\d+|GetClassificationAndMatchesByFixture\?fixtureId=\d+)",path):
         raise ValueError("FPF_PATH_NOT_ALLOWED")
@@ -230,19 +230,20 @@ def schedule(day,now,request=fetch):
     for comp,(season,year,name) in competitions.items():
         try:
             nav=round_ids(comp,request,season,competitions)
-            # Current and the next round in every series (separate league groups).
-            chosen=[]
-            for i,(fixture,state) in enumerate(nav):
-                if state=="current":
-                    chosen.append(fixture)
-                    if i+1<len(nav) and nav[i+1][1]=="future":
-                        chosen.append(nav[i+1][0])
-            if not chosen:
-                chosen=[f for f,s in nav if s=="future"][:1]
-            for fixture in dict.fromkeys(chosen):
-                events,err=read_round(comp,fixture,now,request,season,year,name)
-                rows.extend(events)
-                errors.extend(err)
+            # Dates, not round labels, determine eligibility. Postponed fixtures
+            # can belong to any past round, and rearranged matches to future ones.
+            for fixture in dict.fromkeys(fid for fid,_ in nav):
+                try:
+                    events,err=read_round(comp,fixture,now,request,season,year,name)
+                    for event in events:
+                        local_day=event["start"].astimezone(LISBON).date()
+                        if event["start_is_upper_bound"]:
+                            local_day-=timedelta(days=1)
+                        if local_day in (day,day+timedelta(days=1)):
+                            rows.append(event)
+                    errors.extend(err)
+                except (OSError,ValueError,KeyError,TypeError):
+                    errors.append("FPF_ROUND_FAILED:"+comp+":"+fixture)
         except (OSError,ValueError,KeyError,TypeError):
             errors.append("FPF_SCHEDULE_FAILED:"+comp)
     return rows,errors
@@ -253,12 +254,17 @@ def recent(f,now,request=fetch):
     errors=[]
     try:
         nav=round_ids(comp,request,season,{comp:f["competition"]})
-        index=next(i for i,(fid,_) in enumerate(nav) if fid==fixture)
-        selected=[fid for fid,state in nav[:index] if state in ("past","current")][-12:]
-        for fid in selected:
-            events,err=read_round(comp,fid,now,request,season,year,f["competition"])
-            rows.extend(events)
-            errors.extend(err)
+        if fixture not in {fid for fid,_ in nav}:
+            raise ValueError("FPF_UNKNOWN_FIXTURE")
+        cutoff=datetime(year,9,1,tzinfo=LISBON)
+        for fid in dict.fromkeys(fid for fid,_ in nav):
+            try:
+                events,err=read_round(comp,fid,now,request,season,year,f["competition"])
+                rows.extend(r for r in events if r["status"]=="finished"
+                            and cutoff<=r["start"]<now)
+                errors.extend(err)
+            except (OSError,ValueError,KeyError,TypeError):
+                errors.append("FPF_HISTORY_ROUND_FAILED:"+comp+":"+fid)
     except (OSError,ValueError,KeyError,TypeError,StopIteration):
         errors.append("FPF_HISTORY_FAILED:"+comp)
     return rows,errors

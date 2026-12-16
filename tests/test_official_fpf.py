@@ -39,6 +39,9 @@ def test_routes(monkeypatch):
     monkeypatch.setattr(fpf,"schedule",lambda *a:(rows,[]))
     monkeypatch.setattr(fpf,"recent",lambda *a:(rows,[]))
     monkeypatch.setattr(fpf,"result",lambda *a:f)
+    from machine import official_rfef
+    monkeypatch.setattr(official_rfef,"schedule",lambda *a:([],[]))
+    monkeypatch.setattr(provider,"international_schedule",lambda *a:([],[]))
     assert provider.schedule("futsal",NOW.date(),NOW)==(rows,[])
     assert provider.recent(f,NOW)==(rows,[])
     assert provider.result("futsal",f["provider_id"],NOW)==f
@@ -68,3 +71,18 @@ def test_autonomous_rollover_and_historical_settlement(monkeypatch):
     historical,_=fpf.parse_round(row(),"29817","2",NOW)
     assert fpf.result(historical[0]["provider_id"],future,request)["id"]==historical[0]["id"]
     assert fpf.schedule(future.date(),future,lambda _:index.replace("2027-2028","2026-2027"))[1]
+
+
+def test_rescheduled_past_round_is_acquired(monkeypatch):
+    monkeypatch.setattr(fpf,"COMPETITIONS",{"29817":"Liga Placard"})
+    def request(path):
+        if path=="/Competition": return '<a href="/Competition/Details?competitionId=29817&amp;seasonId=106">LIGA PLACARD</a>'
+        if "Details" in path: return nav()
+        return row("A","B",when="16 dez 20:30") if path.endswith("=1") else row("C","D",when="20 dez 20:30")
+    rows,errors=fpf.schedule(NOW.date(),NOW,request)
+    assert not errors and len(rows)==1 and rows[0]["home"]=="A"
+    def failing(path):
+        if path.endswith("fixtureId=2"): raise OSError()
+        return request(path)
+    rows,errors=fpf.schedule(NOW.date(),NOW,failing)
+    assert len(rows)==1 and errors==["FPF_ROUND_FAILED:29817:2"]

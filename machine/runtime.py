@@ -33,14 +33,24 @@ def daily(path,now,fetch=provider.get_json,parameters=None):
     count=0
     day=now.astimezone(ZoneInfo("Europe/Lisbon")).date()
     cache={}
+    coverage={"acquired":0,"eligible":0,"analysed":0,"already_published":0,"outside_window_or_status":0,"competitions":{},"sources":{}}
     for variant in VARIANTS:
         fixtures,err=provider.schedule(variant,day,now,fetch)
         errors.extend(err)
+        coverage["acquired"]+=len(fixtures)
         for f in fixtures:
+            source=f.get("source","fpf" if f["provider_id"].startswith("fpf:") else "sofascore")
+            coverage["sources"][source]=coverage["sources"].get(source,0)+1
+            comp=coverage["competitions"].setdefault(f["scope"],{"name":f["competition"],"acquired":0,"eligible":0,"analysed":0,"published":0})
+            comp["acquired"]+=1
             if f["start"]<=now or f["start"].astimezone(ZoneInfo("Europe/Lisbon")).date() not in (day,day+timedelta(days=1)) or f["status"]!="notstarted":
+                coverage["outside_window_or_status"]+=1
                 continue
+            coverage["eligible"]+=1
+            comp["eligible"]+=1
             pid=MACHINE+":"+f["id"]
             if pid in opened:
+                coverage["already_published"]+=1
                 continue
             if (variant,f["home_id"],f["away_id"]) not in cache:
                 cache[variant,f["home_id"],f["away_id"]]=provider.recent(f,now,fetch)
@@ -50,6 +60,8 @@ def daily(path,now,fetch=provider.get_json,parameters=None):
                 # The public archive is observed now. Only completed earlier events enter the model.
                 state=calibration.get(f["scope"],{"offset":0.,"status":"IDENTITY"})
                 p=predict(f,history,now,MINIMUM,state["offset"])
+                coverage["analysed"]+=1
+                comp["analysed"]+=1
                 if "raw_probability" in p:
                     p,scientific=evolution.capture(f,history,now,p,state["offset"],models.get(f["scope"],12),strength,MINIMUM)
                     p["scientific"]=scientific
@@ -80,7 +92,8 @@ def daily(path,now,fetch=provider.get_json,parameters=None):
             append_event(path,event_id=open_event_id(pid),event_type=POSITION_OPENED,payload=payload,occurred_at=now)
             opened[pid]=payload
             count+=1
-    return {"published":count,"errors":errors,"abstentions":abstentions,"research_recorded":observed,"calibration":calibration,"scientific_models":models,"prior_strength":strength}
+            comp["published"]+=1
+    return {"published":count,"coverage":coverage,"errors":errors,"abstentions":abstentions,"research_recorded":observed,"calibration":calibration,"scientific_models":models,"prior_strength":strength}
 
 def settle(path,now,fetch=provider.get_json):
     events=read_events(path)
@@ -104,7 +117,7 @@ def settle(path,now,fetch=provider.get_json):
             continue
         if r is None:
             continue
-        result={**r,"settled_at":now.isoformat(),"result_source":"fpf" if p["provider_id"].startswith("fpf:") else "sofascore"}
+        result={**r,"settled_at":now.isoformat(),"result_source":p["provider_id"].split(":")[0] if p["provider_id"].startswith(("fpf:","rfef:")) else "sofascore"}
         if scientific:
             append_event(path,event_id=pid+":research-settled",event_type=RESEARCH_RESULT,
                          payload={**result,"evidence_id":pid},occurred_at=now)

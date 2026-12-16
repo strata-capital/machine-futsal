@@ -91,7 +91,9 @@ def test_runtime(tmp_path,monkeypatch):
         if "/team/" in path: return {"events":[old]}
         return {"event":raw(1,"finished",variant)}
     path=tmp_path/"ledger"
-    assert runtime.daily(path,NOW,fetch)["published"]==1
+    report=runtime.daily(path,NOW,fetch)
+    assert report["published"]==1
+    assert report["coverage"]["eligible"]==1 and report["coverage"]["analysed"]==1
     assert runtime.daily(path,NOW,fetch)["published"]==0
     assert runtime.settle(path,NOW,fetch)["settled"]==0
     now=NOW+timedelta(days=1)
@@ -160,3 +162,29 @@ def test_scientific_abstention_is_immutable_and_not_a_publication(tmp_path,monke
     assert calibration.states(read_events(path),NOW)=={}
     assert f["scope"] in calibration.states(read_events(path),later)
     assert runtime.scoreboard(path)=={}
+
+
+def test_multi_source_and_history(monkeypatch):
+    from machine import official_fpf,official_rfef
+    monkeypatch.setattr(official_rfef,"schedule",lambda *a:([],[]))
+    portugal={**row(1),"home":"Sporting CP","away":"SL Benfica","provider_id":"fpf:example","id":"futsal:fpf:example"}
+    duplicate={**row(2),"home":"Sporting","away":"Benfica"}
+    spain={**row(3),"home":"Barça","away":"ElPozo Murcia","country":"Spain"}
+    europe={**row(4),"home":"A","away":"C","competition":"UEFA Futsal Champions League"}
+    national={**row(5),"home":"Portugal","away":"Spain","competition":"International Friendly"}
+    monkeypatch.setattr(official_fpf,"schedule",lambda *a:([portugal],[]))
+    monkeypatch.setattr(provider,"international_schedule",lambda *a:([duplicate,spain,europe,national],[]))
+    rows,errors=provider.schedule("futsal",NOW.date(),NOW)
+    assert not errors and rows==[portugal,spain,europe,national]
+    assert provider.merge_schedules([portugal,portugal],[duplicate])[1]
+    monkeypatch.setattr(provider,"international_schedule",lambda *a:([],["SCHEDULE_SOURCE_FAILED:futsal"]))
+    assert provider.schedule("futsal",NOW.date(),NOW)==([portugal],["SCHEDULE_SOURCE_FAILED:futsal"])
+    h1=raw(6,"finished",start=NOW-timedelta(days=1))
+    h2=raw(7,"finished",start=NOW-timedelta(days=5))
+    def history(path):
+        return {"events":[h1],"hasNextPage":True} if path.endswith("/0") else {"events":[h2],"hasNextPage":False}
+    rows,errors=provider.recent(row(),NOW,history)
+    assert not errors and {r["id"] for r in rows}=={"futsal:6","futsal:7"}
+    assert provider.recent(row(),NOW,lambda _:{"events":[h1],"hasNextPage":True})[1]
+    old=raw(8,"finished",start=NOW-timedelta(days=150))
+    assert provider.recent(row(),NOW,lambda _:{"events":[old],"hasNextPage":True})==([],[])
