@@ -99,6 +99,22 @@ class HubLedger:
             self.api.upload_file(path_or_fileobj=str(path),path_in_repo=LEDGER,repo_id=self.repo,
                                  repo_type="dataset",parent_commit=self.parent,commit_message="Append observed machine events")
 
+def summary(operation,status,code,report):
+    """The decision and its reasons for the CircleCI log; the full report goes to Supabase."""
+    out={"operation":operation,"status":status,"exit_code":code}
+    for key in ("published","settled","research_recorded","research_settled"):
+        if key in report:
+            out[key]=report[key]
+    if "abstentions" in report:
+        out["abstentions"]=len(report["abstentions"])
+    if "errors" in report:
+        out["errors"]=list(dict.fromkeys(report["errors"]))[:50]
+    coverage=report.get("coverage")
+    if isinstance(coverage,dict):
+        out["coverage"]={k:coverage[k] for k in ("acquired","eligible","analysed","already_published",
+                                                 "outside_window_or_status","sources") if k in coverage}
+    return out
+
 def production(operation,now,daily,settle,scoreboard,hub,projection,path,parameter_cycle=None):
     try:
         hub.load(path)
@@ -112,9 +128,12 @@ def production(operation,now,daily,settle,scoreboard,hub,projection,path,paramet
         projection.sync(read_events(path))
         report["scoreboard"]=scoreboard(path)
         code=4 if report["errors"] else 0
-        projection.diagnostic(operation,"DEGRADED" if code else "SUCCESS",code,report)
+        status="DEGRADED" if code else "SUCCESS"
+        print(json.dumps(summary(operation,status,code,report),ensure_ascii=False,default=str),flush=True)
+        projection.diagnostic(operation,status,code,report)
         return code
     except Exception as exc:
+        print(json.dumps({"operation":operation,"status":"FAILED","error_type":type(exc).__name__}),flush=True)
         projection.diagnostic(operation,"FAILED",1,{"error_type":type(exc).__name__})
         raise
 

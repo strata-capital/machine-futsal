@@ -129,3 +129,22 @@ def test_private_dataset_bootstrap(tmp_path,monkeypatch):
     assert api.created and p.read_bytes()==b""
     monkeypatch.setenv("HF_DATASET_REPO","other-owner/other-dataset")
     with pytest.raises(MissingRepo): storage.HubLedger(Api(),missing,MissingEntry,MissingRepo).load(p)
+
+def test_production_prints_the_decision_and_its_reasons(tmp_path,capsys):
+    # The Daily of 16/12/2026 exited 4 with an empty CircleCI log; the reason was only in Supabase.
+    import json
+    class Hub:
+        def load(self,path): path.write_bytes(b"")
+        def save(self,path): pass
+    class Projection:
+        def sync(self,events): pass
+        def diagnostic(self,*a): pass
+    def daily(*a):
+        return {"published":3,"abstentions":["BELOW_PROBABILITY_FLOOR:x"],
+                "errors":["SCHEDULE_SOURCE_FAILED:futsal:HTTP_403"]*3,
+                "coverage":{"acquired":4,"eligible":4,"analysed":4,"sources":{"fpf":3},"competitions":{"c":{}}}}
+    assert storage.production("daily",NOW,daily,None,lambda p:{},Hub(),Projection(),tmp_path/"l")==4
+    line=json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert line=={"operation":"daily","status":"DEGRADED","exit_code":4,"published":3,"abstentions":1,
+                  "errors":["SCHEDULE_SOURCE_FAILED:futsal:HTTP_403"],
+                  "coverage":{"acquired":4,"eligible":4,"analysed":4,"sources":{"fpf":3}}}

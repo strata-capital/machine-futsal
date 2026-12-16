@@ -50,6 +50,11 @@ def parse(raw,variant,observed):
             "start":start,"observed":observed,"status":status,"regulation":regulation,
             "sets":sets,"best_of":5,"target":25,"deciding":15}
 
+def failure_reason(exc):
+    """The provider's own answer (HTTP status) or the exception type, never its text."""
+    code=getattr(exc,"code",None)
+    return f"HTTP_{code}" if isinstance(code,int) else type(exc).__name__
+
 def international_schedule(variant,day,observed,fetch=get_json):
     rows={}
     errors=[]
@@ -63,8 +68,8 @@ def international_schedule(variant,day,observed,fetch=get_json):
                     rows[row["id"]]=row
                 except (KeyError,ValueError,TypeError):
                     errors.append("MALFORMED_EVENT")
-        except (OSError,ValueError,KeyError,TypeError):
-            errors.append("SCHEDULE_SOURCE_FAILED:"+variant)
+        except (OSError,ValueError,KeyError,TypeError) as exc:
+            errors.append("SCHEDULE_SOURCE_FAILED:"+variant+":"+failure_reason(exc))
     return list(rows.values()),errors
 
 def name_key(name):

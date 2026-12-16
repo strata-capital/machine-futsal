@@ -189,3 +189,10 @@ def test_multi_source_and_history(monkeypatch):
     assert provider.recent(row(),NOW,lambda _:{"events":[h1],"hasNextPage":True})[1]
     old=raw(8,"finished",start=NOW-timedelta(days=150))
     assert provider.recent(row(),NOW,lambda _:{"events":[old],"hasNextPage":True})==([],[])
+
+def test_schedule_failure_keeps_the_provider_answer():
+    from urllib.error import HTTPError
+    def refused(path): raise HTTPError("https://example.invalid",403,"Forbidden",{},None)
+    def broken(path): return {}
+    assert provider.international_schedule("futsal",NOW.date(),NOW,refused)==([],["SCHEDULE_SOURCE_FAILED:futsal:HTTP_403"]*3)
+    assert provider.international_schedule("futsal",NOW.date(),NOW,broken)[1]==["SCHEDULE_SOURCE_FAILED:futsal:KeyError"]*3
