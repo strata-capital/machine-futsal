@@ -15,3 +15,11 @@ print("COMBINED_SOURCES",len(rows),"competitions",sorted({r["competition"] for r
 from machine import official_rfef
 rows,errors=official_rfef.schedule(now.date(),now)
 print('RFEF_NORMALIZED',len(rows),'errors',errors[:10])
+
+from machine import official_poland
+try:
+    calendar=official_poland.fetch(official_poland.season_for(now.date()))
+    rows,errors=official_poland.parse(calendar,official_poland.season_for(now.date()),now)
+    print("PL_NORMALIZED",len(rows),"finished",sum(r["status"]=="finished" for r in rows),"last",max(r["start"] for r in rows),"errors",errors[:10])
+except (OSError,ValueError,TypeError) as exc:
+    print("PL_NOT_CERTIFIED",type(exc).__name__,str(exc))

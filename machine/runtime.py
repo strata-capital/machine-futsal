@@ -117,7 +117,7 @@ def settle(path,now,fetch=provider.get_json):
             continue
         if r is None:
             continue
-        result={**r,"settled_at":now.isoformat(),"result_source":p["provider_id"].split(":")[0] if p["provider_id"].startswith(("fpf:","rfef:")) else "sofascore"}
+        result={**r,"settled_at":now.isoformat(),"result_source":p["provider_id"].split(":")[0] if p["provider_id"].startswith(("fpf:","rfef:","pl:")) else "sofascore"}
         if scientific:
             append_event(path,event_id=pid+":research-settled",event_type=RESEARCH_RESULT,
                          payload={**result,"evidence_id":pid},occurred_at=now)

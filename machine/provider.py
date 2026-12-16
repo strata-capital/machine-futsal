@@ -97,14 +97,18 @@ def merge_schedules(official,international):
 def schedule(variant,day,observed,fetch=get_json):
     if fetch is not get_json or variant!="futsal":
         return international_schedule(variant,day,observed,fetch)
-    from . import official_fpf,official_rfef
+    from . import official_fpf,official_rfef,official_poland
     portuguese,portuguese_errors=official_fpf.schedule(day,observed)
     spanish,spanish_errors=official_rfef.schedule(day,observed)
+    polish,polish_errors=official_poland.schedule(day,observed)
     international,international_errors=international_schedule(variant,day,observed)
-    rows,matching_errors=merge_schedules(portuguese+spanish,international)
-    return rows,portuguese_errors+spanish_errors+international_errors+matching_errors
+    rows,matching_errors=merge_schedules(portuguese+spanish+polish,international)
+    return rows,list(dict.fromkeys(portuguese_errors+spanish_errors+polish_errors+international_errors+matching_errors))
 
 def recent(f,observed,fetch=get_json):
+    if fetch is get_json and f["provider_id"].startswith("pl:"):
+        from . import official_poland
+        return official_poland.recent(f,observed)
     if fetch is get_json and f["provider_id"].startswith("rfef:"):
         from . import official_rfef
         return official_rfef.recent(f,observed)
@@ -144,6 +148,9 @@ def recent(f,observed,fetch=get_json):
     return list(rows.values()),errors
 
 def result(variant,provider_id,observed,fetch=get_json):
+    if fetch is get_json and provider_id.startswith("pl:"):
+        from . import official_poland
+        return official_poland.result(provider_id,observed)
     if fetch is get_json and provider_id.startswith("rfef:"):
         from . import official_rfef
         return official_rfef.result(provider_id,observed)

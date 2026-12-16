@@ -165,7 +165,8 @@ def test_scientific_abstention_is_immutable_and_not_a_publication(tmp_path,monke
 
 
 def test_multi_source_and_history(monkeypatch):
-    from machine import official_fpf,official_rfef
+    from machine import official_fpf,official_rfef,official_poland
+    monkeypatch.setattr(official_poland,"schedule",lambda *a:([],[]))
     monkeypatch.setattr(official_rfef,"schedule",lambda *a:([],[]))
     portugal={**row(1),"home":"Sporting CP","away":"SL Benfica","provider_id":"fpf:example","id":"futsal:fpf:example"}
     duplicate={**row(2),"home":"Sporting","away":"Benfica"}

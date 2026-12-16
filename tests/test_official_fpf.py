@@ -39,7 +39,8 @@ def test_routes(monkeypatch):
     monkeypatch.setattr(fpf,"schedule",lambda *a:(rows,[]))
     monkeypatch.setattr(fpf,"recent",lambda *a:(rows,[]))
     monkeypatch.setattr(fpf,"result",lambda *a:f)
-    from machine import official_rfef
+    from machine import official_rfef,official_poland
+    monkeypatch.setattr(official_poland,"schedule",lambda *a:([],[]))
     monkeypatch.setattr(official_rfef,"schedule",lambda *a:([],[]))
     monkeypatch.setattr(provider,"international_schedule",lambda *a:([],[]))
     assert provider.schedule("futsal",NOW.date(),NOW)==(rows,[])
@@ -86,3 +87,11 @@ def test_rescheduled_past_round_is_acquired(monkeypatch):
         return request(path)
     rows,errors=fpf.schedule(NOW.date(),NOW,failing)
     assert len(rows)==1 and errors==["FPF_ROUND_FAILED:29817:2"]
+
+
+def test_explicit_unscheduled_and_numeric_date():
+    assert fpf.parse_date("16/12/2026 20:30")[0]==datetime(2026,12,16,20,30,tzinfo=UTC)
+    with pytest.raises(ValueError): fpf.parse_date("16/12/2025 20:30")
+    assert fpf.parse_round(row(when="A designar"),"29817","2",NOW)==([],[])
+    rows,errors=fpf.parse_round(row()+row("A","B",when="unrecognised"),"29817","2",NOW)
+    assert len(rows)==1 and errors==["FPF_EVENT_UNVERIFIED:2:FPF_UNKNOWN_DATE"]

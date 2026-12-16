@@ -174,13 +174,23 @@ def round_ids(comp,request,season=SEASON,competitions=None):
     return list(dict.fromkeys(p.rounds))
 
 def parse_date(value,season_year=SEASON_YEAR):
-    m=re.fullmatch(r"(\d{1,2})\s+([a-z]{3})\.?\s*(?:(\d{1,2}):(\d{2}))?",norm(value))
-    if not m or m[2] not in MONTHS:
+    value=norm(value)
+    m=re.fullmatch(r"(\d{1,2})\s+([a-z]{3})\.?\s*(?:(\d{1,2}):(\d{2}))?",value)
+    numeric=re.fullmatch(r"(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:\s+(\d{1,2}):(\d{2}))?",value)
+    if numeric:
+        d,month,year=map(int,numeric.groups()[:3])
+        if year!=(season_year if month>=7 else season_year+1):
+            raise ValueError("FPF_SEASON_MISMATCH")
+        day=date(year,month,d)
+        hour,minute=numeric.groups()[3:]
+    elif m and m[2] in MONTHS:
+        month=MONTHS[m[2]]
+        day=date(season_year if month>=7 else season_year+1,month,int(m[1]))
+        hour,minute=m.groups()[2:]
+    else:
         raise ValueError("FPF_UNKNOWN_DATE")
-    month=MONTHS[m[2]]
-    day=date(season_year if month>=7 else season_year+1,month,int(m[1]))
-    if m[3] is not None:
-        local=datetime.combine(day,time(int(m[3]),int(m[4])),LISBON)
+    if hour is not None:
+        local=datetime.combine(day,time(int(hour),int(minute)),LISBON)
         return local.astimezone(UTC),True
     # Upper bound, used only for completed earlier-day observations.
     return datetime.combine(day+timedelta(days=1),time.min,LISBON).astimezone(UTC),False
@@ -188,8 +198,15 @@ def parse_date(value,season_year=SEASON_YEAR):
 def parse_round(html,comp,fixture,now,season=SEASON,season_year=SEASON_YEAR,competition=None):
     rows={}
     errors=[]
-    for g in page(html).games:
+    games=page(html).games
+    deferred=0
+    for g in games:
         try:
+            # Explicitly unscheduled matches cannot have a prematch prediction.
+            # Do not silently drop empty, unknown or otherwise malformed dates.
+            if norm(g["schedule"]) in {"a definir","a designar","por definir","data a definir","data a designar"} and not g["score"]:
+                deferred+=1
+                continue
             home,away=norm(g["home"]),norm(g["away"])
             if not home or not away or home==away:
                 raise ValueError("FPF_TEAM_IDENTITY")
@@ -211,9 +228,10 @@ def parse_round(html,comp,fixture,now,season=SEASON,season_year=SEASON_YEAR,comp
             if event in rows and row!=rows[event]:
                 raise ValueError("FPF_CONFLICTING_FIXTURE")
             rows[event]=row
-        except (ValueError,TypeError):
-            errors.append("FPF_EVENT_UNVERIFIED:"+fixture)
-    if not rows:
+        except (ValueError,TypeError) as exc:
+            errors.append("FPF_EVENT_UNVERIFIED:"+fixture+":"+str(exc))
+            print("FPF_REJECTED",fixture,repr(g["schedule"]),repr(g["score"]),repr(g["home"]),repr(g["away"]))
+    if not rows and not (games and deferred==len(games)):
         raise ValueError("FPF_EMPTY_ROUND")
     return list(rows.values()),errors
 
